@@ -15,7 +15,12 @@ public class PublicationRepository extends BaseRepository<Publication, Long> {
     public Optional<Publication> findByFullTextUrl(String url) {
         return getSession()
                 .createQuery(
-                        "SELECT p FROM Publication p JOIN FETCH p.info WHERE p.info.fullTextUrl = :url",
+                        "SELECT DISTINCT p FROM Publication p "
+                                + "JOIN FETCH p.info "
+                                + "JOIN FETCH p.author "
+                                + "LEFT JOIN FETCH p.categories "
+                                + "LEFT JOIN FETCH p.comments "
+                                + "WHERE p.info.fullTextUrl = :url",
                         Publication.class
                 )
                 .setParameter("url", url)

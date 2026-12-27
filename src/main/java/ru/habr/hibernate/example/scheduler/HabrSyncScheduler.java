@@ -18,7 +18,7 @@ public class HabrSyncScheduler implements AutoCloseable {
     private final Duration initialDelay;
     private final Duration delay;
     private final AtomicBoolean started = new AtomicBoolean();
-    private ScheduledFuture<?> scheduledTask;
+    private volatile ScheduledFuture<?> scheduledTask;
 
     public HabrSyncScheduler(
             ScheduledExecutorService executor,

@@ -12,7 +12,7 @@ mvn -Dtest=HabrSyncIntegrationTest test
 
 1. `insertStoresArticlesWithoutDuplicatingAuthorsAndCategories` — две публикации с одним автором и одной рубрикой; проверяются количества строк в основных таблицах.
 2. `repeatedSynchronizationUpdatesExistingArticleInsteadOfInsertingDuplicates` — повторная синхронизация обновляет просмотры, заголовок, автора, рубрику и комментарий без дубликатов.
-3. `rollbackDoesNotLeavePartiallyInsertedEntities` — ошибка после начала транзакции; проверяется отсутствие частично сохранённых записей.
+3. `failedArticleIsRolledBackAndDoesNotStopTheRestOfTheBatch` — ошибка после начала транзакции и некорректные DTO; проверяются rollback, отсутствие частично сохранённых записей и сохранение следующей корректной статьи.
 4. `publicationRemainsInHashSetAfterGeneratedIdIsAssigned` — проверяется, что изменение ID после `persist` не нарушает поиск объекта в `HashSet`.
 
 Интеграционные тесты не используют парсер и не обращаются к сети.

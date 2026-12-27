@@ -22,7 +22,7 @@ public class MockHabrParser implements HabrParser {
         var author = new ParsedPublicationDto.ParsedAuthorDto(
                 "habr_demo",
                 "Habr Demo Author",
-                BigDecimal.valueOf(4.50 + Math.min(run, 10) / 100.0),
+                BigDecimal.valueOf(450L + Math.min(run, 10), 2),
                 1250 + run
         );
         var javaCategory = new ParsedPublicationDto.ParsedCategoryDto("java", "Java");

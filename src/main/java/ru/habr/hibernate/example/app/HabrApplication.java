@@ -14,10 +14,10 @@ import ru.habr.hibernate.example.scheduler.HabrSyncJob;
 import ru.habr.hibernate.example.scheduler.HabrSyncScheduler;
 import ru.habr.hibernate.example.service.HabrSyncService;
 
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import java.sql.SQLException;
 
 @Slf4j
 public class HabrApplication {
@@ -26,19 +26,28 @@ public class HabrApplication {
     }
 
     public static void main(String[] args) throws InterruptedException, SQLException {
-        Server h2Console = Server.createWebServer("-web", "-webPort", "8082").start();
-        log.info("H2 console is available at {}", h2Console.getURL());
-
         String configurationFile = System.getProperty("hibernate.config", "hibernate.cfg.xml");
-        SessionFactory sessionFactory;
+        Configuration configuration = new Configuration().configure(configurationFile);
+        SessionFactory sessionFactory = configuration.buildSessionFactory();
+
+        Server h2Console = null;
         try {
-            sessionFactory = new Configuration()
-                    .configure(configurationFile)
-                    .buildSessionFactory();
-        } catch (RuntimeException exception) {
-            h2Console.stop();
+            boolean h2ConsoleEnabled = isH2Configuration(configuration)
+                    && Boolean.parseBoolean(System.getProperty("habr.h2-console.enabled", "true"));
+            if (h2ConsoleEnabled) {
+                String port = System.getProperty("habr.h2-console.port", "8082");
+                h2Console = Server.createWebServer("-web", "-webPort", port).start();
+                log.info("H2 console is available at {}", h2Console.getURL());
+            }
+        } catch (SQLException | RuntimeException exception) {
+            try {
+                sessionFactory.close();
+            } catch (RuntimeException closeException) {
+                exception.addSuppressed(closeException);
+            }
             throw exception;
         }
+        Server console = h2Console;
 
         AuthorRepository authorRepository = new AuthorRepository(sessionFactory);
         CategoryRepository categoryRepository = new CategoryRepository(sessionFactory);
@@ -66,17 +75,30 @@ public class HabrApplication {
             try {
                 scheduler.close();
             } finally {
-                h2Console.stop();
-                if (!sessionFactory.isClosed()) {
-                    sessionFactory.close();
+                try {
+                    if (console != null) {
+                        console.stop();
+                    }
+                } finally {
+                    if (!sessionFactory.isClosed()) {
+                        sessionFactory.close();
+                    }
+                    log.info("Application resources have been released");
                 }
-                log.info("Application resources have been released");
             }
         }, "habr-shutdown"));
 
         log.info("Starting Habr application with {}", parser.getClass().getSimpleName());
         scheduler.start();
         new CountDownLatch(1).await();
+    }
+
+    private static boolean isH2Configuration(Configuration configuration) {
+        String driver = configuration.getProperties()
+                .getProperty("hibernate.connection.driver_class", "");
+        String url = configuration.getProperties()
+                .getProperty("hibernate.connection.url", "");
+        return driver.equals("org.h2.Driver") || url.startsWith("jdbc:h2:");
     }
 
 }

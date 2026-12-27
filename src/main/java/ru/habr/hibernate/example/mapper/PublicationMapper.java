@@ -7,6 +7,10 @@ import ru.habr.hibernate.example.entity.Comment;
 import ru.habr.hibernate.example.entity.Info;
 import ru.habr.hibernate.example.entity.Publication;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Converts parser DTOs into persistent entities and updates existing entities. */
@@ -72,15 +76,51 @@ public class PublicationMapper {
             categories.forEach(publication::addCategory);
         }
 
-        publication.clearComments();
-        for (ParsedPublicationDto.ParsedCommentDto commentDto : dto.comments()) {
-            Comment comment = new Comment();
-            comment.setExternalId(commentDto.externalId());
+        updateComments(publication, dto.comments());
+    }
+
+    private void updateComments(
+            Publication publication,
+            List<ParsedPublicationDto.ParsedCommentDto> commentDtos
+    ) {
+        Map<String, Comment> existingByExternalId = new HashMap<>();
+        for (Comment comment : publication.getComments()) {
+            if (comment.getExternalId() != null) {
+                existingByExternalId.put(comment.getExternalId(), comment);
+            }
+        }
+
+        Set<Comment> retainedComments = new HashSet<>();
+        Set<String> processedExternalIds = new HashSet<>();
+
+        for (ParsedPublicationDto.ParsedCommentDto commentDto : commentDtos) {
+            String externalId = commentDto.externalId();
+            if (externalId != null && !processedExternalIds.add(externalId)) {
+                continue;
+            }
+
+            Comment comment = externalId == null ? null : existingByExternalId.get(externalId);
+            boolean isNew = comment == null;
+            if (isNew) {
+                comment = new Comment();
+            }
+
+            comment.setExternalId(externalId);
             comment.setAuthorName(commentDto.authorName());
             comment.setPublishedAt(commentDto.publishedAt());
             comment.setScore(commentDto.score());
             comment.setText(commentDto.text());
-            publication.addComment(comment);
+
+            if (isNew) {
+                publication.addComment(comment);
+            }
+            retainedComments.add(comment);
+        }
+
+        for (Comment comment : List.copyOf(publication.getComments())) {
+            if (!retainedComments.contains(comment)) {
+                publication.removeComment(comment);
+            }
         }
     }
 }

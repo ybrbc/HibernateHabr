@@ -100,7 +100,7 @@ class HabrSyncIntegrationTest {
         assertEquals(1L, count("Author"));
         assertEquals(1L, count("Category"));
         assertEquals(2L, count("Info"));
-        assertEquals(1L, count("Comment"));
+        assertEquals(2L, count("Comment"));
     }
 
     @Test
@@ -122,16 +122,23 @@ class HabrSyncIntegrationTest {
                 ),
                 List.of(new ParsedPublicationDto.ParsedCategoryDto("backend", "Backend")),
                 List.of(new ParsedPublicationDto.ParsedCommentDto(
-                        "comment-new", "Reader", LocalDateTime.of(2026, 2, 1, 11, 0), 2, "Updated comment"
+                        "comment-Initial-title", "Reader", LocalDateTime.of(2026, 2, 1, 11, 0), 2, "Updated comment"
                 ))
         );
 
         syncService.saveOrUpdateArticles(List.of(first));
+        Long originalCommentId = inTransaction(session -> publicationRepository
+                .findByFullTextUrl("https://habr.com/articles/10/")
+                .orElseThrow()
+                .getComments()
+                .getFirst()
+                .getId());
+
         syncService.saveOrUpdateArticles(List.of(updated));
 
         assertEquals(1L, count("Publication"));
         assertEquals(1L, count("Author"));
-        assertEquals(1L, count("Category"));
+        assertEquals(2L, count("Category"));
         assertEquals(1L, count("Info"));
         assertEquals(1L, count("Comment"));
 
@@ -143,10 +150,11 @@ class HabrSyncIntegrationTest {
         assertEquals("Updated Author", stored.getAuthor().getName());
         assertEquals("backend", stored.getCategories().iterator().next().getSlug());
         assertEquals("Updated comment", stored.getComments().getFirst().getText());
+        assertEquals(originalCommentId, stored.getComments().getFirst().getId());
     }
 
     @Test
-    void rollbackDoesNotLeavePartiallyInsertedEntities() {
+    void failedArticleIsRolledBackAndDoesNotStopTheRestOfTheBatch() {
         ParsedPublicationDto invalid = new ParsedPublicationDto(
                 "Invalid article",
                 LocalDateTime.now(),
@@ -161,13 +169,38 @@ class HabrSyncIntegrationTest {
                 List.of(new ParsedPublicationDto.ParsedCategoryDto("invalid-category", null)),
                 List.of()
         );
+        ParsedPublicationDto missingAuthor = new ParsedPublicationDto(
+                "Missing author",
+                LocalDateTime.now(),
+                5,
+                10,
+                "Preview",
+                null,
+                "https://habr.com/articles/missing-author/",
+                null,
+                List.of(),
+                List.of()
+        );
+        ParsedPublicationDto valid = article(
+                "Valid after failures", "https://habr.com/articles/valid/", 20,
+                "valid-author", "java", "Java"
+        );
 
-        assertThrows(ArticleSyncException.class, () -> syncService.saveOrUpdateArticles(List.of(invalid)));
+        syncService.saveOrUpdateArticles(java.util.Arrays.asList(invalid, null, missingAuthor, valid));
 
-        assertEquals(0L, count("Publication"));
-        assertEquals(0L, count("Author"));
-        assertEquals(0L, count("Category"));
-        assertEquals(0L, count("Info"));
+        assertEquals(1L, count("Publication"));
+        assertEquals(1L, count("Author"));
+        assertEquals(1L, count("Category"));
+        assertEquals(1L, count("Info"));
+        assertEquals(1L, count("Comment"));
+        boolean validArticleFound = inTransaction(session -> publicationRepository
+                .findByFullTextUrl("https://habr.com/articles/valid/")
+                .isPresent());
+        boolean invalidArticleMissing = inTransaction(session -> publicationRepository
+                .findByFullTextUrl("https://habr.com/articles/invalid/")
+                .isEmpty());
+        assertTrue(validArticleFound);
+        assertTrue(invalidArticleMissing);
     }
 
     @Test

@@ -48,15 +48,34 @@ public class HabrSyncService {
         }
 
         for (ParsedPublicationDto article : articles) {
-            saveOrUpdateSingleArticle(article);
+            try {
+                saveOrUpdateSingleArticle(article);
+            } catch (ArticleSyncException exception) {
+                String url = article == null ? "<null DTO>" : article.fullTextUrl();
+                log.error("Skipping publication {} after synchronization failure", url, exception);
+            }
         }
     }
 
     private void saveOrUpdateSingleArticle(ParsedPublicationDto dto) {
-        Session session = sessionFactory.getCurrentSession();
-        Transaction transaction = session.beginTransaction();
+        if (dto == null) {
+            throw new ArticleSyncException(
+                    "Cannot synchronize a null publication DTO",
+                    new IllegalArgumentException("DTO must not be null")
+            );
+        }
+        if (dto.author() == null) {
+            throw new ArticleSyncException(
+                    "Cannot synchronize publication without an author: " + dto.fullTextUrl(),
+                    new IllegalArgumentException("Author DTO must not be null")
+            );
+        }
 
+        Transaction transaction = null;
         try {
+            Session session = sessionFactory.getCurrentSession();
+            transaction = session.beginTransaction();
+
             Author author = findOrCreateAuthor(dto.author());
             Set<Category> categories = findOrCreateCategories(dto.categories());
             saveOrUpdatePublication(dto, author, categories);
@@ -64,14 +83,25 @@ public class HabrSyncService {
             transaction.commit();
             log.info("Synchronized publication: {}", dto.fullTextUrl());
         } catch (RuntimeException exception) {
-            if (transaction.isActive()) {
-                transaction.rollback();
-            }
-            log.error("Failed to synchronize publication: {}", dto.fullTextUrl(), exception);
+            rollbackSafely(transaction, exception);
             throw new ArticleSyncException(
                     "Failed to synchronize publication: " + dto.fullTextUrl(),
                     exception
             );
+        }
+    }
+
+    private void rollbackSafely(Transaction transaction, RuntimeException originalException) {
+        if (transaction == null) {
+            return;
+        }
+
+        try {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        } catch (RuntimeException rollbackException) {
+            originalException.addSuppressed(rollbackException);
         }
     }
 

@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -107,14 +106,14 @@ class HabrSyncServiceTest {
     }
 
     @Test
-    void rollsBackTransactionWhenPersistenceFails() {
+    void rollsBackAndSkipsArticleWhenPersistenceFails() {
         ParsedPublicationDto dto = sampleArticle("Broken article", 100);
         when(authorRepository.findByNickname("author")).thenReturn(Optional.empty());
         when(authorRepository.save(any(Author.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(categoryRepository.findBySlug("java")).thenThrow(new IllegalStateException("Database failure"));
         when(transaction.isActive()).thenReturn(true);
 
-        assertThrows(ArticleSyncException.class, () -> syncService.saveOrUpdateArticles(List.of(dto)));
+        syncService.saveOrUpdateArticles(List.of(dto));
 
         verify(transaction).rollback();
         verify(transaction, never()).commit();
