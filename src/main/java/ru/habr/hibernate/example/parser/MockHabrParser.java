@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Deterministic parser substitute used until the real Habr parser is connected. */
+/** Deterministic parser substitute used for repeatable local runs and tests. */
 @Slf4j
 public class MockHabrParser implements HabrParser {
 

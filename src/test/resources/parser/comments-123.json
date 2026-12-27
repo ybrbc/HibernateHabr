@@ -1,0 +1,25 @@
+{
+  "comments": {
+    "100": {
+      "id": "100",
+      "parentId": null,
+      "level": 1,
+      "timePublished": "2026-12-20T11:00:00+03:00",
+      "score": 3,
+      "message": "Полезная <b>статья</b>!",
+      "author": {"alias": "reader", "fullname": "Читатель"},
+      "children": ["101"]
+    },
+    "101": {
+      "id": "101",
+      "parentId": "100",
+      "level": 2,
+      "timePublished": "2026-12-20T11:05:00+03:00",
+      "score": 1,
+      "message": "Ответ на комментарий",
+      "author": {"alias": "author", "fullname": "Автор"},
+      "children": []
+    }
+  },
+  "threads": ["100", "101"]
+}

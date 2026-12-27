@@ -1,0 +1,16 @@
+{
+  "pagesCount": 2,
+  "publicationIds": ["123"],
+  "publicationRefs": {
+    "123": {
+      "id": "123",
+      "timePublished": "2026-12-20T10:15:00+03:00",
+      "titleHtml": "<b>Hibernate и Java</b>: тестирование",
+      "author": {"alias": "java_dev", "fullname": "Иван Иванов"},
+      "statistics": {"readingCount": 12500, "commentsCount": 2, "score": 45},
+      "hubs": [{"alias": "java", "title": "Java"}, {"alias": "db", "title": "Базы данных"}],
+      "leadData": {"textHtml": "<p>Краткое <strong>описание</strong>.</p>", "imageUrl": "https://habr.com/image.png"},
+      "readingTime": 8
+    }
+  }
+}

@@ -4,7 +4,7 @@ import ru.habr.hibernate.example.dto.ParsedPublicationDto;
 
 import java.util.List;
 
-/** Contract for parsers. The network implementation will be added in the next stage. */
+/** Contract shared by the real Habr API parser and the deterministic test parser. */
 public interface HabrParser {
 
     List<ParsedPublicationDto> parseArticles();

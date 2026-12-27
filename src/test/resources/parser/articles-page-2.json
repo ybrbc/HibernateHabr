@@ -1,0 +1,16 @@
+{
+  "pagesCount": 2,
+  "publicationIds": ["456"],
+  "publicationRefs": {
+    "456": {
+      "id": "456",
+      "timePublished": "2026-12-19T08:00:00+03:00",
+      "titleHtml": "Вторая статья",
+      "author": {"alias": "another_author", "fullname": "Пётр Петров"},
+      "statistics": {"readingCount": 700, "commentsCount": 0, "score": 5},
+      "hubs": [{"alias": "backend", "title": "Backend"}],
+      "leadData": {"textHtml": "Превью второй статьи", "imageUrl": null},
+      "readingTime": 4
+    }
+  }
+}

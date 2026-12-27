@@ -5,6 +5,7 @@ import org.h2.tools.Server;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import ru.habr.hibernate.example.mapper.PublicationMapper;
+import ru.habr.hibernate.example.parser.HabrApiParser;
 import ru.habr.hibernate.example.parser.HabrParser;
 import ru.habr.hibernate.example.parser.MockHabrParser;
 import ru.habr.hibernate.example.repository.AuthorRepository;
@@ -62,7 +63,7 @@ public class HabrApplication {
                 mapper
         );
 
-        HabrParser parser = new MockHabrParser();
+        HabrParser parser = createParser();
         HabrSyncScheduler scheduler = new HabrSyncScheduler(
                 Executors.newSingleThreadScheduledExecutor(),
                 new HabrSyncJob(parser, syncService),
@@ -91,6 +92,17 @@ public class HabrApplication {
         log.info("Starting Habr application with {}", parser.getClass().getSimpleName());
         scheduler.start();
         new CountDownLatch(1).await();
+    }
+
+    private static HabrParser createParser() {
+        String parserType = System.getProperty("habr.parser", "api");
+        if (parserType.equalsIgnoreCase("mock")) {
+            return new MockHabrParser();
+        }
+        if (parserType.equalsIgnoreCase("api")) {
+            return new HabrApiParser();
+        }
+        throw new IllegalArgumentException("Unknown habr.parser value: " + parserType);
     }
 
     private static boolean isH2Configuration(Configuration configuration) {
