@@ -1,0 +1,8 @@
+/target/
+/data/
+/logs/
+/.maven-cache/
+/offline-repo.tar.gz
+*.iml
+.idea/
+.vscode/
