@@ -32,6 +32,7 @@ public class HabrApplication {
         SessionFactory sessionFactory = configuration.buildSessionFactory();
 
         Server h2Console = null;
+        Server h2TcpServer = null;
         try {
             boolean h2ConsoleEnabled = isH2Configuration(configuration)
                     && Boolean.parseBoolean(System.getProperty("habr.h2-console.enabled", "true"));
@@ -39,8 +40,14 @@ public class HabrApplication {
                 String port = System.getProperty("habr.h2-console.port", "8082");
                 h2Console = Server.createWebServer("-web", "-webPort", port).start();
                 log.info("H2 console is available at {}", h2Console.getURL());
+
+                h2TcpServer = Server.createTcpServer("-tcp", "-tcpPort", "9092").start();
+                log.info("H2 TCP server is available at {}", h2TcpServer.getURL());
             }
         } catch (SQLException | RuntimeException exception) {
+            if (h2Console != null) {
+                h2Console.stop();
+            }
             try {
                 sessionFactory.close();
             } catch (RuntimeException closeException) {
@@ -49,6 +56,8 @@ public class HabrApplication {
             throw exception;
         }
         Server console = h2Console;
+        Server tcpServer = h2TcpServer;
+
 
         AuthorRepository authorRepository = new AuthorRepository(sessionFactory);
         CategoryRepository categoryRepository = new CategoryRepository(sessionFactory);
@@ -81,10 +90,16 @@ public class HabrApplication {
                         console.stop();
                     }
                 } finally {
-                    if (!sessionFactory.isClosed()) {
-                        sessionFactory.close();
+                    try {
+                        if (tcpServer != null) {
+                            tcpServer.stop();
+                        }
+                    } finally {
+                        if (!sessionFactory.isClosed()) {
+                            sessionFactory.close();
+                        }
+                        log.info("Application resources have been released");
                     }
-                    log.info("Application resources have been released");
                 }
             }
         }, "habr-shutdown"));
