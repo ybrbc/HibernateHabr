@@ -15,8 +15,29 @@ public record ParsedPublicationDto(
         String fullTextUrl,
         ParsedAuthorDto author,
         List<ParsedCategoryDto> categories,
-        List<ParsedCommentDto> comments
+        List<ParsedCommentDto> comments,
+        boolean commentsLoaded
 ) {
+
+    /**
+     * Creates a complete snapshot. The supplied comment list is authoritative, including when empty.
+     * Parsers that can fail to load comments should use the canonical constructor and pass false.
+     */
+    public ParsedPublicationDto(
+            String title,
+            LocalDateTime publishedAt,
+            Integer readingTime,
+            Integer viewsCount,
+            String previewText,
+            String imageUrl,
+            String fullTextUrl,
+            ParsedAuthorDto author,
+            List<ParsedCategoryDto> categories,
+            List<ParsedCommentDto> comments
+    ) {
+        this(title, publishedAt, readingTime, viewsCount, previewText, imageUrl,
+                fullTextUrl, author, categories, comments, true);
+    }
 
     public ParsedPublicationDto {
         categories = categories == null ? List.of() : List.copyOf(categories);
@@ -27,8 +48,14 @@ public record ParsedPublicationDto(
             String nickname,
             String name,
             BigDecimal rating,
-            Integer followersCount
+            Integer followersCount,
+            boolean profileLoaded
     ) {
+
+        /** Creates a complete author snapshot, including explicit null metric values. */
+        public ParsedAuthorDto(String nickname, String name, BigDecimal rating, Integer followersCount) {
+            this(nickname, name, rating, followersCount, true);
+        }
     }
 
     public record ParsedCategoryDto(

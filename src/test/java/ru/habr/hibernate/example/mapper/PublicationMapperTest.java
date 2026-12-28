@@ -13,6 +13,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class PublicationMapperTest {
@@ -45,6 +46,8 @@ class PublicationMapperTest {
         );
 
         Author author = mapper.toAuthorEntity(authorDto);
+        assertEquals(new BigDecimal("4.75"), author.getRating());
+        assertEquals(120, author.getFollowersCount());
         Category category = mapper.toCategoryEntity(dto.categories().getFirst());
         Publication publication = mapper.toPublicationEntity(dto, author, Set.of(category));
 
@@ -57,6 +60,64 @@ class PublicationMapperTest {
         assertSame(publication, category.getPublications().iterator().next());
         assertEquals(1, publication.getComments().size());
         assertSame(publication, publication.getComments().getFirst().getPublication());
+    }
+
+    @Test
+    void updateAuthorPreservesMetricsWhenProfileWasNotLoaded() {
+        Author author = new Author();
+        author.setNickname("author");
+        author.setName("Old name");
+        author.setRating(new BigDecimal("111.10"));
+        author.setFollowersCount(14);
+
+        mapper.updateAuthorEntity(author, new ParsedPublicationDto.ParsedAuthorDto(
+                "author", "New name", null, null, false
+        ));
+
+        assertEquals("New name", author.getName());
+        assertEquals(new BigDecimal("111.10"), author.getRating());
+        assertEquals(14, author.getFollowersCount());
+    }
+
+    @Test
+    void updateAuthorCanClearMetricsWhenLoadedProfileExplicitlyReturnsNull() {
+        Author author = new Author();
+        author.setRating(new BigDecimal("111.10"));
+        author.setFollowersCount(14);
+
+        mapper.updateAuthorEntity(author, new ParsedPublicationDto.ParsedAuthorDto(
+                "author", "Author", null, null, true
+        ));
+
+        assertNull(author.getRating());
+        assertNull(author.getFollowersCount());
+    }
+
+    @Test
+    void updatePublicationPreservesCommentsWhenTheyWereNotLoaded() {
+        Author author = new Author();
+        author.setNickname("author");
+        author.setName("Author");
+        var authorDto = new ParsedPublicationDto.ParsedAuthorDto("author", "Author", null, null);
+        var initialDto = new ParsedPublicationDto(
+                "Article", null, 5, 10, "Preview", null, "https://habr.com/articles/1/",
+                authorDto, java.util.List.of(), java.util.List.of(new ParsedPublicationDto.ParsedCommentDto(
+                        "comment-1", "Reader", null, 1, "Saved comment"
+                ))
+        );
+        Publication publication = mapper.toPublicationEntity(initialDto, author, Set.of());
+
+        var updateDto = new ParsedPublicationDto(
+                "Updated article", null, 5, 20, "Updated preview", null,
+                "https://habr.com/articles/1/", new ParsedPublicationDto.ParsedAuthorDto(
+                        "author", "Author", null, null, false
+                ), java.util.List.of(), java.util.List.of(), false
+        );
+        mapper.updatePublicationEntity(publication, updateDto, author, Set.of());
+
+        assertEquals("Updated article", publication.getTitle());
+        assertEquals(1, publication.getComments().size());
+        assertEquals("Saved comment", publication.getComments().getFirst().getText());
     }
 
     @Test

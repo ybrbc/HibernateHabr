@@ -1,16 +1,36 @@
 {
   "pagesCount": 2,
-  "publicationIds": ["456"],
+  "publicationIds": ["456", "789", "790"],
   "publicationRefs": {
     "456": {
       "id": "456",
       "timePublished": "2026-12-19T08:00:00+03:00",
       "titleHtml": "Вторая статья",
-      "author": {"alias": "another_author", "fullname": "Пётр Петров"},
+      "author": {"alias": "another_author", "fullname": "Иван Мордовец"},
       "statistics": {"readingCount": 700, "commentsCount": 0, "score": 5},
       "hubs": [{"alias": "backend", "title": "Backend"}],
       "leadData": {"textHtml": "Превью второй статьи", "imageUrl": null},
       "readingTime": 4
+    },
+    "789": {
+      "id": "789",
+      "timePublished": "2026-12-18T08:00:00+03:00",
+      "titleHtml": "Третья статья того же автора",
+      "author": {"alias": "java_dev", "fullname": "Иван Иванов"},
+      "statistics": {"readingCount": 100, "commentsCount": 0, "score": 1},
+      "hubs": [],
+      "leadData": {"textHtml": "Превью", "imageUrl": null},
+      "readingTime": 2
+    },
+    "790": {
+      "id": "790",
+      "timePublished": "2026-12-17T08:00:00+03:00",
+      "titleHtml": "Статья автора без статистики",
+      "author": {"alias": "no_metrics", "fullname": "Автор без статистики"},
+      "statistics": {"readingCount": 50, "commentsCount": 0, "score": 1},
+      "hubs": [],
+      "leadData": {"textHtml": "Превью", "imageUrl": null},
+      "readingTime": 1
     }
   }
 }

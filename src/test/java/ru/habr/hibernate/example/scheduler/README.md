@@ -1,14 +1,7 @@
-# Тесты планировщика
+# Scheduler tests
 
-Запуск:
+`HabrSyncJobTest` verifies the one-cycle orchestration: parser output is passed to the synchronization service, including an empty result.
 
-```bash
-mvn -Dtest=HabrSyncSchedulerTest test
-```
+`HabrSyncSchedulerTest` verifies fixed-delay execution, continuation after a task exception, duplicate-start rejection, delay validation, safe close-before-start, idempotent close, and that a closed scheduler cannot be started again.
 
-Тесты используют короткий интервал и настоящий `ScheduledExecutorService`.
-
-Сценарии:
-
-1. `runsTaskMoreThanOnceAtFixedDelay` — подтверждает несколько периодических запусков.
-2. `continuesSchedulingAfterTaskThrows` — первый вызов завершается исключением; последующие вызовы должны выполниться.
+Run with `mvn -Dtest='HabrSyncJobTest,HabrSyncSchedulerTest' test`.

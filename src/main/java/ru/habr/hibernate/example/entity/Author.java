@@ -3,7 +3,6 @@ package ru.habr.hibernate.example.entity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -35,7 +34,7 @@ public class Author {
     @Column(name = "name", length = 128, nullable = false)
     private String name;
 
-    @Column(name = "rating", precision = 5, scale = 2)
+    @Column(name = "rating", precision = 8, scale = 2)
     private BigDecimal rating;
 
     @Column(name = "followers_count")

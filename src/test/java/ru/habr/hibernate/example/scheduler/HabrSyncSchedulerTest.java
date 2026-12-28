@@ -8,6 +8,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HabrSyncSchedulerTest {
@@ -58,4 +59,46 @@ class HabrSyncSchedulerTest {
 
         assertTrue(attempts.get() >= 3);
     }
+    @Test
+    void rejectsStartingTwice() {
+        var executor = Executors.newSingleThreadScheduledExecutor();
+        try (var scheduler = new HabrSyncScheduler(
+                executor, () -> { }, Duration.ZERO, Duration.ofSeconds(1)
+        )) {
+            scheduler.start();
+            assertThrows(IllegalStateException.class, scheduler::start);
+        }
+    }
+
+    @Test
+    void closeBeforeStartIsSafeAndPreventsLaterStart() {
+        var executor = Executors.newSingleThreadScheduledExecutor();
+        var scheduler = new HabrSyncScheduler(
+                executor, () -> { }, Duration.ZERO, Duration.ofMillis(20)
+        );
+
+        scheduler.close();
+        scheduler.close();
+
+        assertThrows(IllegalStateException.class, scheduler::start);
+    }
+
+    @Test
+    void rejectsInvalidDelays() {
+        var executor = Executors.newSingleThreadScheduledExecutor();
+        try {
+            assertThrows(IllegalArgumentException.class, () -> new HabrSyncScheduler(
+                    executor, () -> { }, Duration.ofMillis(-1), Duration.ofSeconds(1)
+            ));
+            assertThrows(IllegalArgumentException.class, () -> new HabrSyncScheduler(
+                    executor, () -> { }, Duration.ZERO, Duration.ZERO
+            ));
+            assertThrows(IllegalArgumentException.class, () -> new HabrSyncScheduler(
+                    executor, () -> { }, Duration.ZERO, Duration.ofNanos(1)
+            ));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
 }

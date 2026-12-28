@@ -27,6 +27,7 @@ public class HabrApplication {
     }
 
     public static void main(String[] args) throws InterruptedException, SQLException {
+        HabrParser parser = createParser();
         String configurationFile = System.getProperty("hibernate.config", "hibernate.cfg.xml");
         Configuration configuration = new Configuration().configure(configurationFile);
         SessionFactory sessionFactory = configuration.buildSessionFactory();
@@ -72,7 +73,6 @@ public class HabrApplication {
                 mapper
         );
 
-        HabrParser parser = createParser();
         HabrSyncScheduler scheduler = new HabrSyncScheduler(
                 Executors.newSingleThreadScheduledExecutor(),
                 new HabrSyncJob(parser, syncService),
@@ -109,8 +109,14 @@ public class HabrApplication {
         new CountDownLatch(1).await();
     }
 
-    private static HabrParser createParser() {
-        String parserType = System.getProperty("habr.parser", "api");
+    static HabrParser createParser() {
+        return createParser(System.getProperty("habr.parser", "api"));
+    }
+
+    static HabrParser createParser(String parserType) {
+        if (parserType == null) {
+            throw new IllegalArgumentException("habr.parser must not be null");
+        }
         if (parserType.equalsIgnoreCase("mock")) {
             return new MockHabrParser();
         }
@@ -120,7 +126,7 @@ public class HabrApplication {
         throw new IllegalArgumentException("Unknown habr.parser value: " + parserType);
     }
 
-    private static boolean isH2Configuration(Configuration configuration) {
+    static boolean isH2Configuration(Configuration configuration) {
         String driver = configuration.getProperties()
                 .getProperty("hibernate.connection.driver_class", "");
         String url = configuration.getProperties()

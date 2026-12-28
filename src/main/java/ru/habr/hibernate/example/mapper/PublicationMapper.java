@@ -25,8 +25,10 @@ public class PublicationMapper {
     public void updateAuthorEntity(Author author, ParsedPublicationDto.ParsedAuthorDto dto) {
         author.setNickname(dto.nickname());
         author.setName(dto.name());
-        author.setRating(dto.rating());
-        author.setFollowersCount(dto.followersCount());
+        if (dto.profileLoaded()) {
+            author.setRating(dto.rating());
+            author.setFollowersCount(dto.followersCount());
+        }
     }
 
     public Category toCategoryEntity(ParsedPublicationDto.ParsedCategoryDto dto) {
@@ -76,7 +78,9 @@ public class PublicationMapper {
             categories.forEach(publication::addCategory);
         }
 
-        updateComments(publication, dto.comments());
+        if (dto.commentsLoaded()) {
+            updateComments(publication, dto.comments());
+        }
     }
 
     private void updateComments(

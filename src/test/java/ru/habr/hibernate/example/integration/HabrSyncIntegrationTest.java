@@ -16,7 +16,6 @@ import ru.habr.hibernate.example.mapper.PublicationMapper;
 import ru.habr.hibernate.example.repository.AuthorRepository;
 import ru.habr.hibernate.example.repository.CategoryRepository;
 import ru.habr.hibernate.example.repository.PublicationRepository;
-import ru.habr.hibernate.example.service.ArticleSyncException;
 import ru.habr.hibernate.example.service.HabrSyncService;
 
 import java.math.BigDecimal;
@@ -24,12 +23,10 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HabrSyncIntegrationTest {
@@ -101,6 +98,12 @@ class HabrSyncIntegrationTest {
         assertEquals(1L, count("Category"));
         assertEquals(2L, count("Info"));
         assertEquals(2L, count("Comment"));
+
+        Author storedAuthor = inTransaction(session -> authorRepository
+                .findByNickname("shared-author")
+                .orElseThrow());
+        assertEquals(new BigDecimal("4.50"), storedAuthor.getRating());
+        assertEquals(100, storedAuthor.getFollowersCount());
     }
 
     @Test
@@ -148,9 +151,74 @@ class HabrSyncIntegrationTest {
         assertEquals("Updated title", stored.getTitle());
         assertEquals(999, stored.getViewsCount());
         assertEquals("Updated Author", stored.getAuthor().getName());
+        assertEquals(new BigDecimal("4.90"), stored.getAuthor().getRating());
+        assertEquals(500, stored.getAuthor().getFollowersCount());
         assertEquals("backend", stored.getCategories().iterator().next().getSlug());
         assertEquals("Updated comment", stored.getComments().getFirst().getText());
         assertEquals(originalCommentId, stored.getComments().getFirst().getId());
+    }
+
+    @Test
+    void preservesProfileMetricsAndCommentsWhenSupplementaryEndpointsFail() {
+        ParsedPublicationDto initial = article(
+                "Initial article", "https://habr.com/articles/preserve/", 100,
+                "stable-author", "java", "Java"
+        );
+        syncService.saveOrUpdateArticles(List.of(initial));
+
+        ParsedPublicationDto updateWithoutSupplementaryData = new ParsedPublicationDto(
+                "Updated article",
+                LocalDateTime.of(2026, 3, 1, 10, 0),
+                8,
+                200,
+                "Updated preview",
+                null,
+                "https://habr.com/articles/preserve/",
+                new ParsedPublicationDto.ParsedAuthorDto(
+                        "stable-author", "Updated Author", null, null, false
+                ),
+                List.of(new ParsedPublicationDto.ParsedCategoryDto("java", "Java")),
+                List.of(),
+                false
+        );
+
+        syncService.saveOrUpdateArticles(List.of(updateWithoutSupplementaryData));
+
+        Publication stored = inTransaction(session -> publicationRepository
+                .findByFullTextUrl("https://habr.com/articles/preserve/")
+                .orElseThrow());
+        assertEquals("Updated article", stored.getTitle());
+        assertEquals("Updated Author", stored.getAuthor().getName());
+        assertEquals(new BigDecimal("4.50"), stored.getAuthor().getRating());
+        assertEquals(100, stored.getAuthor().getFollowersCount());
+        assertEquals(1, stored.getComments().size());
+        assertEquals("Comment text", stored.getComments().getFirst().getText());
+        assertEquals(1L, count("Comment"));
+    }
+
+    @Test
+    void removesOldCommentsWhenSuccessfullyLoadedCommentListIsEmpty() {
+        ParsedPublicationDto initial = article(
+                "Article with comment", "https://habr.com/articles/empty-comments/", 100,
+                "comment-author", "java", "Java"
+        );
+        syncService.saveOrUpdateArticles(List.of(initial));
+        assertEquals(1L, count("Comment"));
+
+        ParsedPublicationDto noComments = new ParsedPublicationDto(
+                "Article without comments", LocalDateTime.of(2026, 3, 2, 10, 0),
+                6, 120, "Updated preview", null,
+                "https://habr.com/articles/empty-comments/",
+                new ParsedPublicationDto.ParsedAuthorDto(
+                        "comment-author", "Author", new BigDecimal("4.50"), 100
+                ),
+                List.of(new ParsedPublicationDto.ParsedCategoryDto("java", "Java")),
+                List.of(),
+                true
+        );
+        syncService.saveOrUpdateArticles(List.of(noComments));
+
+        assertEquals(0L, count("Comment"));
     }
 
     @Test

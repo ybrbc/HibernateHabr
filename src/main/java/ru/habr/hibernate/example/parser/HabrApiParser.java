@@ -7,28 +7,36 @@ import org.jsoup.Jsoup;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
-/** Reads article summaries and first-level comments from the public Habr API. */
+/** Reads article summaries, author cards and first-level comments from the public Habr API. */
 @Slf4j
 public class HabrApiParser implements HabrParser {
 
     private static final String DEFAULT_API_URL = "https://habr.com/kek/v2/articles";
+    private static final String DEFAULT_USERS_API_URL = "https://habr.com/kek/v2/users";
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
     private final String apiUrl;
+    private final String usersApiUrl;
     private final int startPage;
     private final int endPage;
     private final int perPage;
@@ -43,9 +51,10 @@ public class HabrApiParser implements HabrParser {
                         .build(),
                 new ObjectMapper(),
                 System.getProperty("habr.api.url", DEFAULT_API_URL),
+                System.getProperty("habr.users.api.url", DEFAULT_USERS_API_URL),
                 Integer.getInteger("habr.parser.start-page", 1),
                 Integer.getInteger("habr.parser.end-page", 1),
-                Integer.getInteger("habr.parser.per-page", 20),
+                Integer.getInteger("habr.parser.per-page", 100),
                 Boolean.parseBoolean(System.getProperty("habr.parser.fetch-comments", "true")),
                 Duration.ofMillis(Long.getLong("habr.parser.request-delay-ms", 250L))
         );
@@ -55,6 +64,7 @@ public class HabrApiParser implements HabrParser {
             HttpClient httpClient,
             ObjectMapper objectMapper,
             String apiUrl,
+            String usersApiUrl,
             int startPage,
             int endPage,
             int perPage,
@@ -64,6 +74,7 @@ public class HabrApiParser implements HabrParser {
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
         this.apiUrl = trimTrailingSlash(apiUrl);
+        this.usersApiUrl = trimTrailingSlash(usersApiUrl);
         this.startPage = startPage;
         this.endPage = endPage;
         this.perPage = perPage;
@@ -82,6 +93,7 @@ public class HabrApiParser implements HabrParser {
     public List<ParsedPublicationDto> parseArticles() {
         List<ParsedPublicationDto> result = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
+        Map<String, Optional<AuthorProfile>> authorProfiles = new HashMap<>();
         int lastPage = endPage;
 
         for (int page = startPage; page <= lastPage; page++) {
@@ -109,7 +121,7 @@ public class HabrApiParser implements HabrParser {
                     log.warn("Habr API page {} references missing article {}", page, id);
                     continue;
                 }
-                result.add(toPublication(id, article));
+                result.add(toPublication(id, article, authorProfiles));
                 pageCount++;
             }
             log.info("Habr page {}/{} parsed: {} article(s)", page, lastPage, pageCount);
@@ -119,10 +131,13 @@ public class HabrApiParser implements HabrParser {
         return List.copyOf(result);
     }
 
-    private ParsedPublicationDto toPublication(String id, JsonNode article) {
+    private ParsedPublicationDto toPublication(
+            String id,
+            JsonNode article,
+            Map<String, Optional<AuthorProfile>> authorProfiles
+    ) {
         JsonNode author = article.path("author");
-        String nickname = nonBlank(text(author, "alias", null), "unknown");
-        String authorName = nonBlank(text(author, "fullname", null), nickname);
+        ParsedPublicationDto.ParsedAuthorDto parsedAuthor = toAuthor(author, authorProfiles);
         JsonNode statistics = article.path("statistics");
         JsonNode leadData = article.path("leadData");
 
@@ -138,9 +153,9 @@ public class HabrApiParser implements HabrParser {
             }
         }
 
-        List<ParsedPublicationDto.ParsedCommentDto> comments = fetchComments
+        CommentLoadResult commentResult = fetchComments
                 ? loadFirstLevelComments(id)
-                : List.of();
+                : CommentLoadResult.notLoaded();
 
         String articleUrl = "https://habr.com/ru/articles/" + id + "/";
         return new ParsedPublicationDto(
@@ -151,42 +166,123 @@ public class HabrApiParser implements HabrParser {
                 htmlToText(text(leadData, "textHtml", "")),
                 nullableText(leadData, "imageUrl"),
                 articleUrl,
-                new ParsedPublicationDto.ParsedAuthorDto(
-                        nickname,
-                        authorName,
-                        null,
-                        null
-                ),
+                parsedAuthor,
                 categories,
-                comments
+                commentResult.comments(),
+                commentResult.loaded()
         );
     }
 
-    private List<ParsedPublicationDto.ParsedCommentDto> loadFirstLevelComments(String articleId) {
+    private ParsedPublicationDto.ParsedAuthorDto toAuthor(
+            JsonNode author,
+            Map<String, Optional<AuthorProfile>> authorProfiles
+    ) {
+        String nickname = nonBlank(text(author, "alias", null), "unknown");
+        String name = nonBlank(text(author, "fullname", null), nickname);
+        if ("unknown".equals(nickname)) {
+            return new ParsedPublicationDto.ParsedAuthorDto(nickname, name, null, null, false);
+        }
+
+        Optional<AuthorProfile> profile = authorProfiles.computeIfAbsent(
+                nickname,
+                this::loadAuthorProfile
+        );
+        return new ParsedPublicationDto.ParsedAuthorDto(
+                nickname,
+                name,
+                profile.map(AuthorProfile::rating).orElse(null),
+                profile.map(AuthorProfile::followersCount).orElse(null),
+                profile.isPresent()
+        );
+    }
+
+    private Optional<AuthorProfile> loadAuthorProfile(String nickname) {
+        String encodedNickname = URLEncoder.encode(nickname, StandardCharsets.UTF_8).replace("+", "%20");
+        String url = usersApiUrl + "/" + encodedNickname + "/card";
+        try {
+            JsonNode response = getJson(url);
+            if (!response.isObject() || !response.has("rating") || !response.has("followStats")) {
+                throw new IllegalStateException("Habr profile response has an unexpected structure: " + url);
+            }
+
+            JsonNode ratingNode = response.path("rating");
+            if (!ratingNode.isNull() && !ratingNode.isNumber()) {
+                throw new IllegalStateException("Habr profile rating has an unexpected type: " + url);
+            }
+
+            JsonNode followStats = response.path("followStats");
+            JsonNode followersCountNode = null;
+            if (followStats.isObject()) {
+                if (!followStats.has("followersCount")) {
+                    throw new IllegalStateException("Habr profile followStats has no followersCount: " + url);
+                }
+                followersCountNode = followStats.path("followersCount");
+                if (!followersCountNode.isNull()
+                        && (!followersCountNode.isIntegralNumber() || !followersCountNode.canConvertToInt())) {
+                    throw new IllegalStateException("Habr profile followersCount is not a valid integer: " + url);
+                }
+            } else if (!followStats.isNull()) {
+                throw new IllegalStateException("Habr profile followStats has an unexpected structure: " + url);
+            }
+
+            BigDecimal rating = nullableDecimal(ratingNode);
+            Integer followersCount = nullableInteger(followersCountNode);
+            return Optional.of(new AuthorProfile(rating, followersCount));
+        } catch (IllegalStateException exception) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw exception;
+            }
+            log.warn("Cannot load Habr profile for author {}: {}", nickname, exception.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static BigDecimal nullableDecimal(JsonNode value) {
+        return value != null && value.isNumber() ? value.decimalValue() : null;
+    }
+
+    private static Integer nullableInteger(JsonNode value) {
+        return value != null && value.isIntegralNumber() && value.canConvertToInt()
+                ? value.intValue()
+                : null;
+    }
+
+    private record AuthorProfile(BigDecimal rating, Integer followersCount) {
+    }
+
+    private CommentLoadResult loadFirstLevelComments(String articleId) {
         JsonNode response;
         try {
             response = getJson(apiUrl + "/" + articleId + "/comments/");
         } catch (IllegalStateException exception) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw exception;
+            }
             log.warn("Cannot load comments for Habr article {}: {}", articleId, exception.getMessage());
-            return List.of();
+            return CommentLoadResult.notLoaded();
         }
         JsonNode comments = response.path("comments");
         JsonNode threads = response.path("threads");
         if (!comments.isObject() || !threads.isArray()) {
-            return List.of();
+            log.warn("Habr comments response for article {} has an unexpected structure", articleId);
+            return CommentLoadResult.notLoaded();
         }
 
         List<ParsedPublicationDto.ParsedCommentDto> result = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (JsonNode threadId : threads) {
             String id = threadId.asText();
+            if (!seen.add(id)) {
+                continue;
+            }
             JsonNode comment = comments.path(id);
             if (comment.isMissingNode() || comment.isNull()) {
-                continue;
+                log.warn("Habr comments response for article {} misses thread {}", articleId, id);
+                return CommentLoadResult.notLoaded();
             }
             int level = comment.path("level").asInt(0);
             String parentId = nullableText(comment, "parentId");
-            if (level > 1 || parentId != null || !seen.add(id)) {
+            if (level > 1 || parentId != null) {
                 continue;
             }
 
@@ -203,7 +299,16 @@ public class HabrApiParser implements HabrParser {
                     htmlToText(text(comment, "message", ""))
             ));
         }
-        return List.copyOf(result);
+        return new CommentLoadResult(true, List.copyOf(result));
+    }
+
+    private record CommentLoadResult(
+            boolean loaded,
+            List<ParsedPublicationDto.ParsedCommentDto> comments
+    ) {
+        private static CommentLoadResult notLoaded() {
+            return new CommentLoadResult(false, List.of());
+        }
     }
 
     private JsonNode getJson(String url) {

@@ -18,6 +18,7 @@ public class HabrSyncScheduler implements AutoCloseable {
     private final Duration initialDelay;
     private final Duration delay;
     private final AtomicBoolean started = new AtomicBoolean();
+    private final AtomicBoolean closed = new AtomicBoolean();
     private volatile ScheduledFuture<?> scheduledTask;
 
     public HabrSyncScheduler(
@@ -40,17 +41,25 @@ public class HabrSyncScheduler implements AutoCloseable {
     }
 
     public void start() {
+        if (closed.get()) {
+            throw new IllegalStateException("Scheduler is already closed");
+        }
         if (!started.compareAndSet(false, true)) {
             throw new IllegalStateException("Scheduler has already been started");
         }
 
-        scheduledTask = executor.scheduleWithFixedDelay(
-                this::runSafely,
-                initialDelay.toMillis(),
-                delay.toMillis(),
-                TimeUnit.MILLISECONDS
-        );
-        log.info("Habr synchronization scheduled with fixed delay {}", delay);
+        try {
+            scheduledTask = executor.scheduleWithFixedDelay(
+                    this::runSafely,
+                    initialDelay.toMillis(),
+                    delay.toMillis(),
+                    TimeUnit.MILLISECONDS
+            );
+            log.info("Habr synchronization scheduled with fixed delay {}", delay);
+        } catch (RuntimeException exception) {
+            started.set(false);
+            throw exception;
+        }
     }
 
     private void runSafely() {
@@ -63,6 +72,9 @@ public class HabrSyncScheduler implements AutoCloseable {
 
     @Override
     public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
         if (scheduledTask != null) {
             scheduledTask.cancel(false);
         }
