@@ -91,7 +91,7 @@ jobs:
           retention-days: 14
 
       - name: Upload GitHub Pages artifact
-        if: success() && github.ref == 'refs/heads/main'
+        if: success() && github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v5
         with:
           path: target/site/jacoco/
@@ -99,7 +99,7 @@ jobs:
   publish-coverage:
     name: Publish coverage report
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
 
     permissions:
