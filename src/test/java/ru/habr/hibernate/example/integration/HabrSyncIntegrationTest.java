@@ -299,6 +299,98 @@ class HabrSyncIntegrationTest {
         assertEquals(1, publications.size());
     }
 
+    @Test
+    void skipsArticleWithTooLongTitleAndKeepsValidArticle() {
+        ParsedPublicationDto tooLongTitle = articleWith(
+                "t".repeat(256), // лимит Publication.title = 255
+                "author-ok",
+                "https://example.com/ok.png",
+                "https://habr.com/articles/too-long-title/"
+        );
+        ParsedPublicationDto valid = articleWith(
+                "Valid article",
+                "valid-author",
+                "https://example.com/valid.png",
+                "https://habr.com/articles/valid-1/"
+        );
+
+        syncService.saveOrUpdateArticles(List.of(tooLongTitle, valid));
+
+        assertEquals(1L, count("Publication"));
+        assertEquals(1L, count("Author"));
+        assertEquals(1L, count("Info"));
+        assertEquals(1L, count("Category"));
+    }
+
+    @Test
+    void skipsArticleWithTooLongAuthorNicknameAndKeepsValidArticle() {
+        ParsedPublicationDto tooLongNickname = articleWith(
+                "Article with long nickname",
+                "n".repeat(65), // лимит Author.nickname = 64
+                "https://example.com/ok.png",
+                "https://habr.com/articles/too-long-nickname/"
+        );
+        ParsedPublicationDto valid = articleWith(
+                "Valid article",
+                "valid-author",
+                "https://example.com/valid.png",
+                "https://habr.com/articles/valid-2/"
+        );
+
+        syncService.saveOrUpdateArticles(List.of(tooLongNickname, valid));
+
+        assertEquals(1L, count("Publication"));
+        assertEquals(1L, count("Author"));
+        assertEquals(1L, count("Info"));
+        assertEquals(1L, count("Category"));
+    }
+
+    @Test
+    void skipsArticleWithTooLongImageUrlAndKeepsValidArticle() {
+        ParsedPublicationDto tooLongImageUrl = articleWith(
+                "Article with long image url",
+                "author-ok",
+                "https://example.com/" + "i".repeat(500), // 520 > лимита Info.image_url = 512
+                "https://habr.com/articles/too-long-image/"
+        );
+        ParsedPublicationDto valid = articleWith(
+                "Valid article",
+                "valid-author",
+                "https://example.com/valid.png",
+                "https://habr.com/articles/valid-3/"
+        );
+
+        syncService.saveOrUpdateArticles(List.of(tooLongImageUrl, valid));
+
+        assertEquals(1L, count("Publication"));
+        assertEquals(1L, count("Author"));
+        assertEquals(1L, count("Info"));
+        assertEquals(1L, count("Category"));
+    }
+
+    private static ParsedPublicationDto articleWith(
+            String title,
+            String nickname,
+            String imageUrl,
+            String fullTextUrl
+    ) {
+        return new ParsedPublicationDto(
+                title,
+                LocalDateTime.of(2026, 1, 10, 12, 0),
+                5,
+                100,
+                "Preview",
+                imageUrl,
+                fullTextUrl,
+                new ParsedPublicationDto.ParsedAuthorDto(
+                        nickname, "Author Name", new BigDecimal("4.50"), 100
+                ),
+                List.of(new ParsedPublicationDto.ParsedCategoryDto("java", "Java")),
+                List.of()
+        );
+    }
+
+
     private long count(String entityName) {
         return inTransaction(session -> session
                 .createQuery("SELECT COUNT(entity) FROM " + entityName + " entity", Long.class)

@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,7 +57,7 @@ public class HabrApiParser implements HabrParser {
                 Integer.getInteger("habr.parser.end-page", 1),
                 Integer.getInteger("habr.parser.per-page", 100),
                 Boolean.parseBoolean(System.getProperty("habr.parser.fetch-comments", "true")),
-                Duration.ofMillis(Long.getLong("habr.parser.request-delay-ms", 250L))
+                Duration.ofMillis(Long.getLong("habr.parser.request-delay-ms", 20L))
         );
     }
 
@@ -364,7 +365,7 @@ public class HabrApiParser implements HabrParser {
             return null;
         }
         try {
-            return OffsetDateTime.parse(value).toLocalDateTime();
+            return OffsetDateTime.parse(value).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
         } catch (DateTimeParseException exception) {
             log.warn("Cannot parse Habr date '{}': {}", value, exception.getMessage());
             return null;

@@ -77,7 +77,7 @@ public class HabrApplication {
                 Executors.newSingleThreadScheduledExecutor(),
                 new HabrSyncJob(parser, syncService),
                 Duration.ZERO,
-                Duration.ofSeconds(10)
+                Duration.ofSeconds(5)
         );
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

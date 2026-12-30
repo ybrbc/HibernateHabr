@@ -13,7 +13,6 @@
         <property name="hibernate.hbm2ddl.auto">create-drop</property>
         <property name="hibernate.show_sql">false</property>
         <property name="hibernate.format_sql">true</property>
-        <property name="hibernate.jdbc.time_zone">UTC</property>
 
         <mapping class="ru.habr.hibernate.example.entity.Publication"/>
         <mapping class="ru.habr.hibernate.example.entity.Info"/>
